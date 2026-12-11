@@ -14,6 +14,22 @@
     .filter-row { display: flex; gap: 8px; }
     .filter-row select { flex: 1; min-width: 0; }
     .result-count { font-size: 12px; color: #888; margin: 0 0 6px; }
+    .mass-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 10px; }
+    .mass-bar button { background: #fff; border: 1px solid #d0d0d0; border-radius: 6px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+    .mass-bar button:disabled { opacity: .45; cursor: default; }
+    .mass-bar .primary { background: #111; color: #fff; border-color: #111; }
+    .mass-bar .danger { color: #c62828; border-color: #e0a0a0; }
+    #mass-count { font-size: 12px; color: #666; }
+    .mass-reject { margin: 0 0 10px; padding: 10px; background: #fff5f5; border: 1px solid #f0c0c0; border-radius: 8px; }
+    .mass-reject textarea { width: 100%; box-sizing: border-box; min-height: 56px; border: 1px solid #d0d0d0; border-radius: 6px; padding: 8px; font-size: 13px; }
+    .mass-reject .row { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+    .mass-reject button { border: 1px solid #d0d0d0; background: #fff; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+    .mass-reject button.danger { background: #c62828; color: #fff; border-color: #c62828; }
+    .mass-reject button:disabled { opacity: .45; }
+    .pick { display: inline-flex; align-items: center; padding: 2px 8px 2px 0; }
+    .pick input { width: 18px; height: 18px; }
+    .card-header .str-num { flex: 1; }
+    .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 8px 18px; border-radius: 20px; font-size: 13px; z-index: 100; max-width: 90%; }
     .btn-more { display: block; margin: 4px auto 0; background: #fff; border: 1px solid #d0d0d0; border-radius: 6px; padding: 8px 18px; font-size: 13px; cursor: pointer; }
   </style>
 </head>
@@ -32,6 +48,18 @@
         <select id="site-select" title="Site"><option value="">Semua site</option></select>
       </div>
     </div>
+    <div class="mass-bar" id="mass-bar">
+      <button type="button" id="btn-start-review" class="primary">Mulai review berurutan</button>
+      <button type="button" id="btn-pick-all">Pilih semua</button>
+      <button type="button" id="btn-mass-send" disabled>Kirim ke IP (terpilih)</button>
+      <button type="button" id="btn-mass-reject" class="danger" disabled>Tolak (terpilih)</button>
+      <span id="mass-count">0 dipilih</span>
+    </div>
+    <div class="mass-reject" id="mass-reject-box" style="display:none">
+      <div class="section-title">Alasan tolak (berlaku untuk semua STR terpilih) *</div>
+      <textarea id="mass-reject-reason" placeholder="Tuliskan alasan..."></textarea>
+      <div class="row"><button type="button" id="btn-mass-reject-cancel">Batal</button><button type="button" id="btn-mass-reject-ok" class="danger" disabled>Konfirmasi Tolak</button></div>
+    </div>
     <div id="screen-loading" class="center-msg"><p>Memuat data...</p></div>
     <div id="screen-error" class="center-msg" style="display:none">
       <p id="err-text" class="err-text"></p>
@@ -43,13 +71,14 @@
     <div id="screen-list" style="display:none">
       <div id="list-container" class="list"></div>
     </div>
+    <div id="toast" class="toast" style="display:none"></div>
   </div>
   <script src="https://lf1-cdn-tos.bytegoofy.com/goofy/lark/op/h5-js-sdk-1.5.20.js"></script>
   <script src="../../utils/config.js?v=26"></script>
   <script src="../../utils/auth.js?v=21"></script>
   <script src="../../utils/api.js?v=14"></script>
   <script src="../../utils/debug.js?v=4"></script>
-  <script src="../../utils/flow.js?v=31"></script>
-  <script src="index.js?v=6"></script>
+  <script src="../../utils/flow.js?v=33"></script>
+  <script src="index.js?v=7"></script>
 </body>
 </html>

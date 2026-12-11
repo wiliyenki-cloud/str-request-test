@@ -239,6 +239,7 @@ function loadDetail() {
     _review = FLOW.parseMdReview(fieldText(h.fields['MD Review']));
     _header = {
       strNumber:    fieldText(h.fields['STR Number']),
+      trackingNumber: fieldText(h.fields['Tracking Number']),
       site:         fieldText(h.fields['Site']),
       kodeVendor:   fieldText(h.fields['Kode Vendor']),
       planReceiveMs: h.fields['Plan Receive Date'] || 0

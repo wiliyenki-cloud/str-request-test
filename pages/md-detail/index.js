@@ -56,7 +56,7 @@ function showToast(msg, color) {
 function setActing(val) {
   _acting = val;
   document.getElementById('btn-send').disabled = val;
-  Array.prototype.forEach.call(document.querySelectorAll('#items-table select.md-sup, #items-table input.md-plan'), function(s) { s.disabled = val; });
+  Array.prototype.forEach.call(document.querySelectorAll('#items-table select.md-sup, #items-table input.md-plan, #items-table input.md-qty, #items-table input.md-rej'), function(s) { s.disabled = val; });
   document.getElementById('btn-start-reject').disabled = val;
   Array.prototype.forEach.call(document.querySelectorAll('#bulk-actions button'), function(b) { b.disabled = val; });
   document.getElementById('btn-send').textContent = val ? 'Menyimpan...' : 'Kirim ke IP';
@@ -106,6 +106,65 @@ function siteInfo(code) {
   return r;
 }
 
+// Keputusan MD per baris diturunkan dari Qty MD: 0 = tolak, sama dengan Apv Qty = setuju, selain itu ubah qty.
+function rowDecision(tr) {
+  return FLOW.mdDecisionFor(Number(tr.dataset.apv), tr.querySelector('.md-qty').value);
+}
+
+// Tampilkan kolom alasan tolak hanya untuk item yang Qty MD-nya 0.
+function syncRejRow(tr) {
+  var rej = document.querySelector('#items-table tr.rej-row[data-rej="' + tr.dataset.seq + '"]');
+  var isRej = rowDecision(tr) === 'reject';
+  if (rej) rej.style.display = isRej ? '' : 'none';
+  tr.classList.toggle('row-reject', isRej);
+}
+
+// ── Antrean review berurutan (diisi md-list lewat sessionStorage) ──
+var QUEUE_KEY = 'mdQueue';
+function loadQueue() {
+  try {
+    var q = JSON.parse(sessionStorage.getItem(QUEUE_KEY) || 'null');
+    return (q && Array.isArray(q.list) && q.list.length) ? q : null;
+  } catch (e) { return null; }
+}
+function saveQueue(q) {
+  try { if (q && q.list.length) sessionStorage.setItem(QUEUE_KEY, JSON.stringify(q)); else sessionStorage.removeItem(QUEUE_KEY); } catch (e) {}
+}
+function detailUrl(entry) {
+  return 'index.html?str=' + encodeURIComponent(entry.s) + '&record=' + encodeURIComponent(entry.r || '');
+}
+function gotoEntry(q, entry, i) {
+  saveQueue({ list: q.list, i: i });
+  window.location.replace(detailUrl(entry));
+}
+// Posisi STR ini di antrean; antrean yang tidak memuat STR ini diabaikan (dibuka langsung dari tempat lain).
+function currentQueue() {
+  var q = loadQueue();
+  if (!q) return null;
+  var idx = -1;
+  q.list.forEach(function(x, k) { if (x.s === _strNumber) idx = k; });
+  if (idx < 0) return null;
+  q.i = idx;
+  return q;
+}
+function renderQueueNav() {
+  var q = currentQueue(), bar = document.getElementById('queue-nav');
+  if (!q) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  document.getElementById('queue-pos').textContent = (q.i + 1) + ' / ' + q.list.length;
+  document.getElementById('btn-prev').disabled = q.i === 0;
+  document.getElementById('btn-next').disabled = q.i === q.list.length - 1;
+}
+// Setelah STR ini dikirim/ditolak: keluarkan dari antrean lalu langsung buka STR berikutnya; antrean habis -> kembali ke daftar.
+function afterAction(delay) {
+  var res = FLOW.queueAfterAction(currentQueue(), _strNumber);
+  saveQueue(res.queue);
+  setTimeout(function() {
+    if (res.next) window.location.replace(detailUrl(res.next));
+    else window.history.back();
+  }, delay);
+}
+
 // Keadaan per item: kode DC terpilih, apakah berubah dari header, lead time DC itu, dan apakah item masih dipertahankan.
 function supplyRows() {
   if (!_supplySites) return [];
@@ -114,7 +173,7 @@ function supplyRows() {
     var code = ss ? ss.value : _supplyOriginal;
     var info = siteInfo(code);
     var changed = String(code).toUpperCase() !== String(_supplyOriginal).toUpperCase();
-    var keep = tr.querySelector('.md-dec').value !== 'reject';
+    var keep = rowDecision(tr) !== 'reject';
     var pl = tr.querySelector('.md-plan');
     var plan = pl ? pl.value : _planOrigIso;
     return { seq: Number(tr.dataset.seq), code: code, vendor: info ? info.vendorCode : '', days: info ? info.days : undefined, changed: changed, keep: keep,
@@ -210,6 +269,13 @@ function deadCell(sd) {
   return '<td>' + (sd.dead ? '<span class="pill-dead">Deadstock</span>' : escHtml(sd.deadLabel)) + '</td>';
 }
 
+// Baris alasan tolak (tersembunyi; muncul bila Qty MD = 0). Daftar saran dari CONFIG.MD_REJECT_REASONS (isian bebas tetap boleh).
+function rejRow(seq, colspan) {
+  return '<tr class="rej-row" data-rej="' + escHtml(seq) + '" style="display:none"><td colspan="' + colspan + '">' +
+    '<label class="rej-lbl">Alasan tolak item ' + escHtml(seq) + ' *</label>' +
+    '<input type="text" class="md-rej" maxlength="200" list="md-rej-list" placeholder="Pilih / tulis alasan tolak"></td></tr>';
+}
+
 function renderItems(items) {
   _items = items;
   document.getElementById('items-title').textContent = 'Item List (' + items.length + ')';
@@ -217,14 +283,14 @@ function renderItems(items) {
   var sales = !!CONFIG.SALES_FIELDS;
   document.getElementById('sales-note').style.display = sales ? '' : 'none';
   var supCol = !!_supplySites;
-  var colCount = 4 + 3 + dcCodes.length + 1 + (sales ? 1 : 0) + (supCol ? 2 : 0) + 3; // #/Article/Description/Alasan PS + Toko/RDC/SPLT + DC + Jual 3 bln + [Deadstock] + Apv/Keputusan/Qty MD
+  var colCount = 4 + 3 + dcCodes.length + 1 + (sales ? 1 : 0) + (supCol ? 2 : 0) + 2; // #/Article/Description/Alasan PS + Toko/RDC/SPLT + DC + Jual 3 bln + [Deadstock] + Apv/Qty MD
   var thead = '<thead><tr><th>#</th><th>Article</th><th>Description</th><th>Alasan PS</th>' + stockHeads(dcCodes) +
-    '<th class="num">Jual 3 bln</th>' + (sales ? '<th>Deadstock</th>' : '') + '<th class="num">Apv Qty</th>' + (supCol ? '<th>Supplying Site</th><th>Plan Receive</th>' : '') + '<th>Keputusan</th><th>Qty MD</th></tr></thead>';
+    '<th class="num">Jual 3 bln</th>' + (sales ? '<th>Deadstock</th>' : '') + '<th class="num">Apv Qty</th>' + (supCol ? '<th>Supplying Site</th><th>Plan Receive</th>' : '') + '<th>Qty MD</th></tr></thead>';
   var tbody = '<tbody>' + items.map(function(it) {
     var apv = it.approvalQty !== '' ? it.approvalQty : it.requestQty;
     var sum = FLOW.rpaSummary(it.rpa);
     var toggle = sum && sum.extras.length ? ' <button type="button" class="rpa-toggle" title="Detail RPA">&#9656;</button>' : '';
-    return '<tr data-seq="' + escHtml(it.seq) + '"' + (FLOW.stockStatus(sum).allZero ? ' class="row-nostock"' : '') + '>' +
+    return '<tr data-seq="' + escHtml(it.seq) + '" data-apv="' + escHtml(String(apv)) + '"' + (FLOW.stockStatus(sum).allZero ? ' class="row-nostock"' : '') + '>' +
       '<td>' + escHtml(it.seq) + toggle + '</td><td>' + escHtml(it.article) + '</td><td>' + escHtml(it.description) + koliTag(it.koli) + '</td>' +
       '<td class="reason-cell">' + escHtml(it.reason) + '</td>' +
       stockCells(sum, dcCodes) + '<td class="num">' + rpaCell(sum && sum.avg3) + '</td>' +
@@ -232,19 +298,18 @@ function renderItems(items) {
       '<td class="num">' + escHtml(String(apv)) + '</td>' +
       (supCol ? '<td><select class="md-sup">' + supplyOptionsHtml(_supplyOriginal) + '</select></td>' +
         '<td><input type="date" class="md-plan" value="' + escHtml(_planOrigIso) + '"></td>' : '') +
-      '<td><select class="md-dec"><option value="">Pilih</option><option value="ok">Setuju</option>' +
-        '<option value="qty">Ubah qty</option><option value="reject">Tolak</option></select></td>' +
-      '<td><input type="number" class="md-qty" min="' + (it.koli > 1 ? it.koli : 0) + '" max="999"' + (it.koli > 1 ? ' step="' + it.koli + '"' : '') + ' disabled value="' + escHtml(String(apv)) + '"></td>' +
-      '</tr>' + rpaExtraRow(sum, colCount);
+      '<td><input type="number" class="md-qty" min="0" max="999"' + (it.koli > 1 ? ' step="' + it.koli + '"' : '') + ' value="' + escHtml(String(apv)) + '" title="Sama dengan Apv Qty = setuju; isi 0 untuk menolak item"></td>' +
+      '</tr>' + rpaExtraRow(sum, colCount) + rejRow(it.seq, colCount);
   }).join('') + '</tbody>';
   document.getElementById('items-table').innerHTML = '<table>' + thead + tbody + '</table>';
-  document.querySelectorAll('#items-table select.md-dec').forEach(function(sel) {
-    sel.addEventListener('change', function() {
-      var input = sel.closest('tr').querySelector('.md-qty');
-      input.disabled = (sel.value !== 'qty');
+  document.querySelectorAll('#items-table input.md-qty').forEach(function(inp) {
+    inp.addEventListener('input', function() {
+      syncRejRow(inp.closest('tr'));
       updatePlanPreview();
     });
   });
+  var dl = document.getElementById('md-rej-list');
+  dl.innerHTML = (CONFIG.MD_REJECT_REASONS || []).map(function(r) { return '<option value="' + escHtml(r) + '">'; }).join('');
   document.querySelectorAll('#items-table select.md-sup').forEach(function(sel) { sel.addEventListener('change', function() { onSupplyChange(sel.closest('tr')); }); });
   document.querySelectorAll('#items-table input.md-plan').forEach(function(inp) { inp.addEventListener('change', updatePlanPreview); });
   // Batas awal tanggal per item mengikuti SLA DC saat ini
@@ -272,13 +337,13 @@ function setAllRpaRows(open) {
 document.getElementById('btn-expand-all').addEventListener('click', function() { setAllRpaRows(true); });
 document.getElementById('btn-collapse-all').addEventListener('click', function() { setAllRpaRows(false); });
 
-// Aksi massal: samakan keputusan semua item. "Ubah semua" membuka kotak Qty MD di semua baris
-// (nilai awal = Apv Qty) supaya bisa diedit satu per satu. Event change dipicu agar kotak qty
-// ikut terbuka/terkunci lewat handler yang sama dengan pilihan per baris.
+// Aksi massal atas Qty MD: "Setuju semua" mengembalikan Qty MD = Apv Qty, "Tolak semua" mengisi 0.
+// Event input dipicu supaya kolom alasan tolak dan pratinjau tanggal ikut diperbarui.
 function applyBulk(value) {
-  Array.prototype.forEach.call(document.querySelectorAll('#items-table select.md-dec'), function(sel) {
-    sel.value = value;
-    sel.dispatchEvent(new Event('change'));
+  Array.prototype.forEach.call(document.querySelectorAll('#items-table tbody tr[data-seq]'), function(tr) {
+    var inp = tr.querySelector('.md-qty');
+    inp.value = value === 'reject' ? '0' : tr.dataset.apv;
+    inp.dispatchEvent(new Event('input'));
   });
 }
 
@@ -290,7 +355,11 @@ document.getElementById('bulk-actions').addEventListener('click', function(ev) {
 
 function collectDecisions() {
   return Array.prototype.map.call(document.querySelectorAll('#items-table tbody tr[data-seq]'), function(tr) {
-    var out = { seq: Number(tr.dataset.seq), d: tr.querySelector('.md-dec').value, q: tr.querySelector('.md-qty').value };
+    var out = { seq: Number(tr.dataset.seq), d: rowDecision(tr), q: tr.querySelector('.md-qty').value };
+    if (out.d === 'reject') {
+      var rj = document.querySelector('#items-table tr.rej-row[data-rej="' + tr.dataset.seq + '"] .md-rej');
+      out.r = rj ? rj.value.trim() : '';
+    }
     var ss = tr.querySelector('.md-sup');
     if (ss && String(ss.value).toUpperCase() !== String(_supplyOriginal).toUpperCase()) {
       var info = siteInfo(ss.value);
@@ -344,6 +413,7 @@ function loadDetail() {
     });
     renderItems(details.map(function(r) {
       return {
+        recordId:     r.record_id,
         seq:          fieldText(r.fields['Row Sequence']),
         article:      fieldText(r.fields['Article']),
         description:  fieldText(r.fields['Description']),
@@ -369,6 +439,8 @@ document.getElementById('btn-send').addEventListener('click', function() {
   var decisions = collectDecisions();
   var v = FLOW.validateMdDecisions(_items, decisions);
   if (!v.ok) { showToast(v.error, '#c62828'); return; }
+  var rr = FLOW.validateMdRejectReasons(decisions);
+  if (!rr.ok) { showToast(rr.error, '#c62828'); return; }
   var badRows = supplyRows().filter(function(r) { return r.keep && (r.changed || r.planChanged) && r.minPlan && (!r.plan || r.plan < r.minPlan || r.plan > r.maxPlan); });
   if (badRows.length) {
     var bad = badRows[0];
@@ -384,7 +456,7 @@ document.getElementById('btn-send').addEventListener('click', function() {
     };
     if (v.kept === 0) {
       fields['Reject Stage']  = 'MD';
-      fields['Reject Reason'] = 'Semua item ditolak MD';
+      fields['Reject Reason'] = FLOW.mdRejectSummary(decisions);
     }
     // Ada item yang DC-nya diubah: header ikut DC dengan SLA terjauh (item yang dipertahankan) dan Plan Receive Date = hari ini + SLA itu.
     var rows = supplyRows();
@@ -395,11 +467,17 @@ document.getElementById('btn-send').addEventListener('click', function() {
     }
     var hdrPlan = headerPlanIso(rows);
     if (hdrPlan) fields['Plan Receive Date'] = Date.parse(hdrPlan);
-    return larkUpdate(CONFIG.STR_BASE_APP_TOKEN, CONFIG.STR_HEADER_TABLE_ID, _recordId, fields)
-      .then(function() { return v.kept; });
+    // Alasan tolak per item juga disalin ke kolom Base (bila field `MD Reject Reason` sudah ada); sumber utamanya tetap MD Review.
+    var rejWrites = CONFIG.MD_REJECT_REASON_FIELD ? decisions.filter(function(x) { return x.d === 'reject' && x.r; }).map(function(x) {
+      var it = _items.filter(function(i) { return String(i.seq) === String(x.seq); })[0];
+      return it && it.recordId ? { record_id: it.recordId, fields: { 'MD Reject Reason': x.r } } : null;
+    }).filter(Boolean) : [];
+    return larkBatchUpdate(CONFIG.STR_BASE_APP_TOKEN, CONFIG.STR_DETAIL_TABLE_ID, rejWrites).then(function() {
+      return larkUpdate(CONFIG.STR_BASE_APP_TOKEN, CONFIG.STR_HEADER_TABLE_ID, _recordId, fields);
+    }).then(function() { return v.kept; });
   }).then(function(kept) {
     showToast(kept > 0 ? 'Terkirim ke IP.' : 'Semua item ditolak, STR ditolak.', kept > 0 ? '#2e7d32' : '#c62828');
-    setTimeout(function() { window.history.back(); }, 1500);
+    afterAction(700);
   }).catch(function(err) {
     showToast('Gagal: ' + (err.message || err), '#c62828');
     setActing(false);
@@ -436,7 +514,7 @@ document.getElementById('btn-confirm-reject').addEventListener('click', function
     });
   }).then(function() {
     showToast('STR ditolak.', '#c62828');
-    setTimeout(function() { window.history.back(); }, 1500);
+    afterAction(700);
   }).catch(function(err) {
     showToast('Gagal: ' + (err.message || err), '#c62828');
     setActing(false);
@@ -445,6 +523,15 @@ document.getElementById('btn-confirm-reject').addEventListener('click', function
 
 var params = getParams();
 _strNumber = params.str || '';
-document.getElementById('btn-back').addEventListener('click', function() { window.history.back(); });
+document.getElementById('btn-back').addEventListener('click', function() { window.location.href = '../md-list/index.html'; });
+document.getElementById('btn-prev').addEventListener('click', function() {
+  var q = currentQueue(), m = q && FLOW.queueMove(q, -1);
+  if (m && !_acting) gotoEntry(q, q.list[m.i], m.i);
+});
+document.getElementById('btn-next').addEventListener('click', function() {
+  var q = currentQueue(), m = q && FLOW.queueMove(q, 1);
+  if (m && !_acting) gotoEntry(q, q.list[m.i], m.i);
+});
+renderQueueNav();
 if (!_strNumber) showFail('Parameter STR tidak ditemukan.');
 else loadDetail();

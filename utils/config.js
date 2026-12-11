@@ -76,6 +76,12 @@ CONFIG.LIST_CACHE_TTL = 20;
 CONFIG.FLOW_V2 = false;
 // Field 'Koli' di STR Detail hanya ada di Base uji; di produksi tidak boleh diminta.
 CONFIG.KOLI_FIELD = false;
+// Saran alasan tolak MD per item (dropdown isian di review MD; isian bebas tetap boleh). Diisi MD; kosong = tanpa saran.
+CONFIG.MD_REJECT_REASONS = [];
+// Salin alasan tolak per item ke field teks `MD Reject Reason` di STR Detail. Nyalakan hanya setelah field itu ada di Base.
+CONFIG.MD_REJECT_REASON_FIELD = false;
+// Field 'Tracking Number' di STR Header (kolom 'Req Tracking Number' pada CSV ZPUPLOADPR). Nyalakan hanya setelah field itu ada di Base.
+CONFIG.TRACKING_FIELD = false;
 // Field 'RPA Data' di STR Detail baru ada di Base uji; di produksi tidak boleh diminta.
 CONFIG.RPA_DATA_FIELD = false;
 // Field 'Avg Sales 3M' dan 'Deadstock' di STR Detail baru ada di Base uji; di produksi tidak boleh diminta.

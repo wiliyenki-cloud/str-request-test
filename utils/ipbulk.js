@@ -4,6 +4,8 @@ var IP_HEADER_FIELDS = ['STR Number', 'Site', 'Kode Vendor', 'Plan Receive Date'
 var IP_DETAIL_FIELDS = ['STR Number', 'Row Sequence', 'Article', 'Description', 'Request Qty', 'Approval Qty'];
 // Field 'RPA Data' hanya ada di Base uji; di produksi tidak diminta.
 if (CONFIG.RPA_DATA_FIELD) IP_DETAIL_FIELDS.push('RPA Data');
+// Field 'Tracking Number' di STR Header diminta hanya setelah field itu ada di Base (CONFIG.TRACKING_FIELD).
+if (CONFIG.TRACKING_FIELD) IP_HEADER_FIELDS.push('Tracking Number');
 
 // Resolve { recordId, status, header, items, review }. Reject bila STR tidak ditemukan atau pencarian gagal.
 function ipLoadCsvMaterial(strNumber) {
@@ -21,6 +23,7 @@ function ipLoadCsvMaterial(strNumber) {
       status:   fieldText(h.fields['Status']),
       header: {
         strNumber:     fieldText(h.fields['STR Number']),
+        trackingNumber: fieldText(h.fields['Tracking Number']),
         site:          fieldText(h.fields['Site']),
         kodeVendor:    fieldText(h.fields['Kode Vendor']),
         planReceiveMs: h.fields['Plan Receive Date'] || 0

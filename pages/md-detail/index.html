@@ -9,7 +9,15 @@
   <title>MD Review</title>
   <link rel="stylesheet" href="../ico-detail/index.css?v=2">
   <style>
-    select.md-dec, input.md-qty { font-size: 12px; padding: 4px; border: 1px solid #d0d0d0; border-radius: 4px; }
+    input.md-qty, input.md-rej { font-size: 12px; padding: 4px; border: 1px solid #d0d0d0; border-radius: 4px; }
+    input.md-rej { width: 100%; max-width: 420px; box-sizing: border-box; }
+    tr.rej-row td { background: #fff5f5; padding: 6px 8px; }
+    .rej-lbl { display: block; font-size: 11px; color: #c62828; margin-bottom: 3px; }
+    tr.row-reject input.md-qty { border-color: #c62828; background: #ffebee; }
+    .queue-nav { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .queue-nav button { background: #fff; border: 1px solid #d0d0d0; border-radius: 6px; padding: 5px 10px; font-size: 12px; cursor: pointer; }
+    .queue-nav button:disabled { opacity: .4; cursor: default; }
+    #queue-pos { font-size: 12px; color: #555; min-width: 56px; text-align: center; }
     input.md-qty { width: 56px; text-align: right; }
     .koli-tag { display: inline-block; margin-top: 2px; padding: 0 6px; font-size: 10px; color: #8a5a00; background: #fff3d6; border-radius: 8px; }
     .bulk { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 10px; }
@@ -31,7 +39,12 @@
 <body>
   <div class="page">
     <div class="top-bar">
-      <button id="btn-back" class="btn-back">&#8592; Kembali</button>
+      <button id="btn-back" class="btn-back">&#8592; Daftar</button>
+      <div class="queue-nav" id="queue-nav" style="display:none">
+        <button type="button" id="btn-prev">&#8249; Sebelumnya</button>
+        <span id="queue-pos"></span>
+        <button type="button" id="btn-next">Berikutnya &#8250;</button>
+      </div>
     </div>
     <div id="screen-loading" class="center-msg"><p>Memuat detail...</p></div>
     <div id="screen-error" class="center-msg" style="display:none">
@@ -42,16 +55,16 @@
       <div class="section">
         <div class="section-title" id="items-title">Item List</div>
         <div class="bulk" id="bulk-actions">
-          <button type="button" data-bulk="ok">Setuju semua</button>
-          <button type="button" data-bulk="qty">Ubah semua</button>
-          <button type="button" data-bulk="reject">Tolak semua</button>
+          <button type="button" data-bulk="ok">Setuju semua (Qty MD = Apv Qty)</button>
+          <button type="button" data-bulk="reject">Tolak semua (Qty MD = 0)</button>
         </div>
         <div id="expand-bar" class="expand-bar" style="display:none">
           <button type="button" id="btn-expand-all">Buka semua detail</button>
           <button type="button" id="btn-collapse-all">Tutup semua detail</button>
         </div>
         <div class="table-wrap" id="items-table"></div>
-        <div class="note">Kolom stok mengikuti sheet RPA STR (Stok Toko, RDC, SPLT, dan tiap DC), begitu juga Jual 3 bln; bukan isian PS. Tanda ▸ membuka detail pipeline lain. Tanda - berarti hasil RPA belum tersedia.</div>
+        <datalist id="md-rej-list"></datalist>
+        <div class="note"><b>Qty MD</b> sudah terisi sebesar Apv Qty (= setuju). Ubah angkanya untuk mengubah qty, isi <b>0</b> untuk menolak item (alasan tolak wajib diisi). Kolom stok mengikuti sheet RPA STR (Stok Toko, RDC, SPLT, dan tiap DC), begitu juga Jual 3 bln; bukan isian PS. Tanda ▸ membuka detail pipeline lain. Tanda - berarti hasil RPA belum tersedia.</div>
         <div class="note" id="sales-note" style="display:none">Jual 3 bln berasal dari sheet RPA STR; Deadstock berasal dari DATA MASTER. Kolom Deadstock kosong berarti bukan deadstock, tanda - berarti belum ada data.</div>
       </div>
       <div class="section" id="section-reject" style="display:none">
@@ -74,7 +87,7 @@
   <script src="../../utils/auth.js?v=21"></script>
   <script src="../../utils/api.js?v=14"></script>
   <script src="../../utils/debug.js?v=3"></script>
-  <script src="../../utils/flow.js?v=32"></script>
-  <script src="index.js?v=32"></script>
+  <script src="../../utils/flow.js?v=33"></script>
+  <script src="index.js?v=33"></script>
 </body>
 </html>

@@ -11,10 +11,12 @@ var FLOW = (function () {
     REJECT:       'Reject'
   };
 
-  // 14 kolom tab "Mockup CSV File Lark" + kolom ke-15 (usulan referensi pengajuan Lark).
+  // 14 kolom tab "Mockup CSV File Lark" + kolom ke-15 (usulan referensi pengajuan Lark) + kolom ke-16
+  // Req Tracking Number (LYYMM00001) untuk program SAP ZPUPLOADPR: dikelompokkan per Req Tracking Number,
+  // satu Req Tracking Number bisa menjadi lebih dari satu PR bila Group By Site dan Purchasing Group dicentang.
   var CSV_COLS = ['Doc Type', 'PR NUMBER', 'PR Item', 'Article', 'Description', 'Quantity', 'Delivery Date',
     'Site', 'Storage Location', 'Purchasing Group', 'Purchasing Organization', 'Info Record', 'Vendor',
-    'Shipping Mode', 'Lark STR Number'];
+    'Shipping Mode', 'Lark STR Number', 'Req Tracking Number'];
 
   // Keputusan MD disimpan sebagai satu JSON di header: {"1":{"d":"qty","q":3},"2":{"d":"ok"},"3":{"d":"reject"}}
   function parseMdReview(text) {
@@ -30,6 +32,8 @@ var FLOW = (function () {
     decisions.forEach(function (x) {
       if (x.d === 'qty') out[String(x.seq)] = { d: 'qty', q: Number(x.q) };
       else out[String(x.seq)] = { d: x.d };
+      // Alasan tolak per item (hanya item yang ditolak MD)
+      if (x.d === 'reject' && x.r && String(x.r).trim()) out[String(x.seq)].r = String(x.r).trim().slice(0, 200);
       // Supplying Site per item (hanya bila MD mengubahnya): s = kode DC, v = kode vendor DC itu
       if (x.s) { out[String(x.seq)].s = String(x.s); if (x.v) out[String(x.seq)].v = String(x.v); }
       // Plan Receive Date per item (YYYY-MM-DD), hanya bila MD mengubahnya
@@ -100,6 +104,64 @@ var FLOW = (function () {
     return { ok: true, error: '', kept: kept };
   }
 
+  // Keputusan MD diturunkan dari Qty MD (tanpa dropdown): 0 pada item ber-Apv Qty = tolak, sama dengan Apv Qty = setuju, selain itu ubah qty.
+  // Isian kosong / bukan angka dikembalikan sebagai 'qty' supaya validateMdDecisions yang menolaknya.
+  function mdDecisionFor(apv, q) {
+    if (q == null || String(q).trim() === '' || !isFinite(Number(q))) return 'qty';
+    var n = Number(q), a = Number(apv) || 0;
+    if (n === 0 && a > 0) return 'reject';
+    if (n === a) return 'ok';
+    return 'qty';
+  }
+
+  // Item yang ditolak (Qty MD 0) wajib beralasan. decisions: [{seq, d, r}] -> { ok, error }.
+  function validateMdRejectReasons(decisions) {
+    for (var i = 0; i < decisions.length; i++) {
+      var x = decisions[i];
+      if (x.d === 'reject' && !(x.r && String(x.r).trim())) return { ok: false, error: 'Alasan tolak item ' + x.seq + ' wajib diisi (Qty MD 0 = tolak).' };
+    }
+    return { ok: true, error: '' };
+  }
+
+  // Alasan tolak gabungan untuk header bila semua item ditolak (unik, urutan kemunculan, maks 250 karakter).
+  function mdRejectSummary(decisions) {
+    var seen = {}, out = [];
+    decisions.forEach(function (x) {
+      var r = x.d === 'reject' && x.r ? String(x.r).trim() : '';
+      if (r && !seen[r.toLowerCase()]) { seen[r.toLowerCase()] = true; out.push(r); }
+    });
+    var t = out.join('; ');
+    return t ? t.slice(0, 250) : 'Semua item ditolak MD';
+  }
+
+  // Field header untuk aksi massal MD di rekapan. 'send' = setujui apa adanya ke IP (MD Review kosong = semua item
+  // memakai Apv Qty, lihat finalQty); 'reject' = tolak seluruh STR dengan satu alasan.
+  function mdMassFields(kind, reason, by) {
+    if (kind === 'send') return { 'Status': S.WAITING_IP, 'MD Review': '{}', 'MD Reviewed By': by || 'MD' };
+    return { 'Status': S.REJECT, 'Reject Stage': 'MD', 'Reject Reason': String(reason || '').trim(), 'MD Reviewed By': by || 'MD' };
+  }
+
+  // Antrean review berurutan: { list: [{ s: nomor STR, r: record id }], i: indeks aktif }.
+  function queueMake(list, startStr) {
+    var l = (list || []).filter(function (x) { return x && x.s; });
+    var i = 0;
+    if (startStr) l.forEach(function (x, k) { if (x.s === startStr) i = k; });
+    return { list: l, i: i };
+  }
+  // Pindah posisi sebanyak delta; di luar rentang -> null.
+  function queueMove(q, delta) {
+    if (!q) return null;
+    var n = q.i + delta;
+    return (n < 0 || n >= q.list.length) ? null : { list: q.list, i: n };
+  }
+  // Setelah STR aktif selesai diproses: hapus dari antrean; berikutnya menempati indeks yang sama. Habis -> next null.
+  function queueAfterAction(q, strNumber) {
+    if (!q) return { queue: null, next: null };
+    var list = q.list.filter(function (x) { return x.s !== strNumber; });
+    var i = Math.min(q.i, Math.max(0, list.length - 1));
+    return { queue: { list: list, i: i }, next: list.length ? list[i] : null };
+  }
+
   function statusAfterMd(kept) { return kept > 0 ? S.WAITING_IP : S.REJECT; }
 
   function pad2(n) { return ('0' + n).slice(-2); }
@@ -115,7 +177,7 @@ var FLOW = (function () {
     return /[,"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
 
-  // header: {strNumber, site, kodeVendor, planReceiveMs}; items: [{seq, article, description, requestQty, approvalQty}]
+  // header: {strNumber, trackingNumber (boleh kosong untuk STR lama), site, kodeVendor, planReceiveMs}; items: [{seq, article, description, requestQty, approvalQty}]
   // pgrMap (opsional): { <kode huruf kecil>: purchasing group } dari master artikel; tanpa peta kolom Purchasing Group kosong.
   function pgrOf(it, pgrMap) {
     return (pgrMap && pgrMap[String(it.article).trim().toLowerCase()]) || '';
@@ -137,7 +199,8 @@ var FLOW = (function () {
       var planMs = (rv && rv.p && /^\d{4}-\d{2}-\d{2}$/.test(String(rv.p))) ? Date.parse(rv.p) : header.planReceiveMs;
       rows.push([
         'ZNB1', '', '', it.article, it.description, qty, ddmmyyyy(planMs),
-        header.site, '1000', pgrOf(it, pgrMap), 'RJ20', '', vendorOf(it, header, review), 'Y1', header.strNumber
+        header.site, '1000', pgrOf(it, pgrMap), 'RJ20', '', vendorOf(it, header, review), 'Y1', header.strNumber,
+        header.trackingNumber || ''
       ].map(csvCell).join(','));
     });
     return rows;
@@ -454,7 +517,7 @@ var FLOW = (function () {
     salesDisplay: salesDisplay,
     S: S, CSV_COLS: CSV_COLS,
     parseMdReview: parseMdReview, serializeMdReview: serializeMdReview,
-    finalQty: finalQty, koliCheck: koliCheck, validateApprovalQtys: validateApprovalQtys, validateMdDecisions: validateMdDecisions, statusAfterMd: statusAfterMd,
+    finalQty: finalQty, koliCheck: koliCheck, validateApprovalQtys: validateApprovalQtys, validateMdDecisions: validateMdDecisions, statusAfterMd: statusAfterMd, mdDecisionFor: mdDecisionFor, validateMdRejectReasons: validateMdRejectReasons, mdRejectSummary: mdRejectSummary, mdMassFields: mdMassFields, queueMake: queueMake, queueMove: queueMove, queueAfterAction: queueAfterAction,
     buildCsv: buildCsv, buildCsvMany: buildCsvMany, csvFileName: csvFileName, csvMissingPgr: csvMissingPgr, dummyRpa: dummyRpa, parseRpaData: parseRpaData, rpaDcStock: rpaDcStock, rpaSummary: rpaSummary, mdDepartmentsFor: mdDepartmentsFor, runLimited: runLimited, filterItems: filterItems, siteOptions: siteOptions,
     scopeSites: scopeSites, scopedFilter: scopedFilter, monthMarkers: monthMarkers, detailFilters: detailFilters, clampRangeStart: clampRangeStart,
     roleOverride: roleOverride

@@ -66,7 +66,7 @@ test('statusAfterMd', () => {
   assert.strictEqual(FLOW.statusAfterMd(0), 'Reject');
 });
 
-test('buildCsv: 15 kolom, nilai otomatis, item tolak tidak ikut', () => {
+test('buildCsv: 16 kolom, nilai otomatis, item tolak tidak ikut', () => {
   const header = { strNumber: 'T001/J347/Sofa & Chair/11/2026', site: 'J347', kodeVendor: '6100000005', planReceiveMs: new Date(2026, 10, 20).getTime() };
   const items = [
     { seq: 1, article: '10045821', description: 'Sofa 3 Seater, Abu', requestQty: 12, approvalQty: 10 },
@@ -75,8 +75,20 @@ test('buildCsv: 15 kolom, nilai otomatis, item tolak tidak ikut', () => {
   const csv = FLOW.buildCsv(header, items, { 2: { d: 'reject' } });
   const lines = csv.split('\r\n');
   assert.strictEqual(lines.length, 2);
-  assert.strictEqual(lines[0], 'Doc Type,PR NUMBER,PR Item,Article,Description,Quantity,Delivery Date,Site,Storage Location,Purchasing Group,Purchasing Organization,Info Record,Vendor,Shipping Mode,Lark STR Number');
-  assert.strictEqual(lines[1], 'ZNB1,,,10045821,"Sofa 3 Seater, Abu",10,20.11.2026,J347,1000,,RJ20,,6100000005,Y1,T001/J347/Sofa & Chair/11/2026');
+  assert.strictEqual(lines[0], 'Doc Type,PR NUMBER,PR Item,Article,Description,Quantity,Delivery Date,Site,Storage Location,Purchasing Group,Purchasing Organization,Info Record,Vendor,Shipping Mode,Lark STR Number,Req Tracking Number');
+  assert.strictEqual(lines[1], 'ZNB1,,,10045821,"Sofa 3 Seater, Abu",10,20.11.2026,J347,1000,,RJ20,,6100000005,Y1,T001/J347/Sofa & Chair/11/2026,');
+});
+
+test('buildCsv: Req Tracking Number terisi di setiap baris; CSV gabungan membawa nomor masing-masing STR', () => {
+  const ms = new Date(2026, 11, 14).getTime();
+  const h1 = { strNumber: 'S1', trackingNumber: 'L261200001', site: 'J1', kodeVendor: 'V1', planReceiveMs: ms };
+  const h2 = { strNumber: 'S2', trackingNumber: 'L261200002', site: 'J2', kodeVendor: 'V2', planReceiveMs: ms };
+  const items = [{ seq: 1, article: 'A1', description: 'a', requestQty: 2, approvalQty: 2 }, { seq: 2, article: 'A2', description: 'b', requestQty: 3, approvalQty: 3 }];
+  const one = FLOW.buildCsv(h1, items, {}).split('\r\n').slice(1).map((l) => l.split(',')[15]);
+  assert.deepStrictEqual(one, ['L261200001', 'L261200001']);
+  const many = FLOW.buildCsvMany([{ header: h1, items, review: {} }, { header: h2, items: [items[0]], review: {} }], {});
+  assert.deepStrictEqual(many.csv.split('\r\n').slice(1).map((l) => l.split(',')[15]), ['L261200001', 'L261200001', 'L261200002']);
+  assert.strictEqual(FLOW.CSV_COLS[15], 'Req Tracking Number');
 });
 
 test('dummyRpa deterministik dan berbentuk RPA Data', () => {
@@ -609,4 +621,85 @@ test('Plan Receive per item: serialize p dan CSV memakai tanggal per item', () =
   const lines = FLOW.buildCsv({ strNumber: 'S1', site: 'J1', kodeVendor: 'V', planReceiveMs: hdrMs }, items, rv, {}).split('\r\n').slice(1);
   assert.ok(lines[0].includes(',25.11.2026,'));
   assert.ok(lines[1].includes(',20.11.2026,'));
+});
+
+test('mdDecisionFor: keputusan diturunkan dari Qty MD', () => {
+  assert.strictEqual(FLOW.mdDecisionFor(10, 10), 'ok');
+  assert.strictEqual(FLOW.mdDecisionFor(10, '10'), 'ok');
+  assert.strictEqual(FLOW.mdDecisionFor(10, 0), 'reject');
+  assert.strictEqual(FLOW.mdDecisionFor(10, '0'), 'reject');
+  assert.strictEqual(FLOW.mdDecisionFor(10, 6), 'qty');
+  assert.strictEqual(FLOW.mdDecisionFor(10, 12), 'qty');
+  assert.strictEqual(FLOW.mdDecisionFor(0, 0), 'ok');        // Apv Qty 0 dan tetap 0: tidak ada yang berubah
+  assert.strictEqual(FLOW.mdDecisionFor(10, ''), 'qty');     // kosong BUKAN tolak; validateMdDecisions yang menolak
+  assert.strictEqual(FLOW.mdDecisionFor(10, 'abc'), 'qty');
+  assert.strictEqual(FLOW.mdDecisionFor(10, null), 'qty');
+});
+
+test('validateMdDecisions menolak Qty MD kosong dan melanggar Koli pada keputusan turunan', () => {
+  const items = [{ seq: 1, requestQty: 12, approvalQty: 12, koli: 6 }, { seq: 2, requestQty: 5, approvalQty: 5 }];
+  const dec = (rows) => rows.map((r) => ({ seq: r[0], d: FLOW.mdDecisionFor(items[r[0] - 1].approvalQty, r[1]), q: r[1] }));
+  assert.strictEqual(FLOW.validateMdDecisions(items, dec([[1, 12], [2, 5]])).ok, true);
+  assert.strictEqual(FLOW.validateMdDecisions(items, dec([[1, 12], [2, '']])).ok, false);
+  assert.match(FLOW.validateMdDecisions(items, dec([[1, 10], [2, 5]])).error, /kelipatan 6/);
+  const v = FLOW.validateMdDecisions(items, dec([[1, 0], [2, 3]]));
+  assert.strictEqual(v.ok, true); assert.strictEqual(v.kept, 1);
+  assert.strictEqual(FLOW.validateMdDecisions(items, dec([[1, 0], [2, 0]])).kept, 0);
+});
+
+test('validateMdRejectReasons: item ditolak wajib beralasan', () => {
+  assert.strictEqual(FLOW.validateMdRejectReasons([{ seq: 1, d: 'ok' }, { seq: 2, d: 'qty', q: 3 }]).ok, true);
+  assert.strictEqual(FLOW.validateMdRejectReasons([{ seq: 1, d: 'reject', r: 'Stok DC kosong' }]).ok, true);
+  const bad = FLOW.validateMdRejectReasons([{ seq: 1, d: 'ok' }, { seq: 4, d: 'reject', r: '   ' }]);
+  assert.strictEqual(bad.ok, false);
+  assert.match(bad.error, /item 4/);
+});
+
+test('serializeMdReview membawa alasan tolak (r) hanya untuk item ditolak, dipangkas', () => {
+  const txt = FLOW.serializeMdReview([
+    { seq: 1, d: 'ok', r: 'abaikan' }, { seq: 2, d: 'reject', r: '  Dead stock  ' }, { seq: 3, d: 'reject' },
+    { seq: 4, d: 'reject', r: 'x'.repeat(300) }
+  ]);
+  const o = JSON.parse(txt);
+  assert.deepStrictEqual(o['1'], { d: 'ok' });
+  assert.deepStrictEqual(o['2'], { d: 'reject', r: 'Dead stock' });
+  assert.deepStrictEqual(o['3'], { d: 'reject' });
+  assert.strictEqual(o['4'].r.length, 200);
+  assert.strictEqual(FLOW.finalQty({ seq: 2, approvalQty: 8 }, FLOW.parseMdReview(txt)), 0);   // r tidak mengubah qty akhir
+});
+
+test('mdRejectSummary: alasan unik digabung; tanpa alasan -> teks bawaan', () => {
+  assert.strictEqual(FLOW.mdRejectSummary([{ d: 'reject', r: 'Dead stock' }, { d: 'reject', r: 'dead stock' }, { d: 'reject', r: 'Stok DC kosong' }, { d: 'ok' }]), 'Dead stock; Stok DC kosong');
+  assert.strictEqual(FLOW.mdRejectSummary([{ d: 'reject' }]), 'Semua item ditolak MD');
+});
+
+test('mdMassFields: kirim ke IP apa adanya dan tolak massal', () => {
+  const send = FLOW.mdMassFields('send', '', 'Budi');
+  assert.deepStrictEqual(send, { 'Status': FLOW.S.WAITING_IP, 'MD Review': '{}', 'MD Reviewed By': 'Budi' });
+  assert.deepStrictEqual(FLOW.parseMdReview(send['MD Review']), {});
+  const rej = FLOW.mdMassFields('reject', '  Tidak sesuai kebutuhan ', 'Budi');
+  assert.deepStrictEqual(rej, { 'Status': FLOW.S.REJECT, 'Reject Stage': 'MD', 'Reject Reason': 'Tidak sesuai kebutuhan', 'MD Reviewed By': 'Budi' });
+  assert.strictEqual(FLOW.mdMassFields('send')['MD Reviewed By'], 'MD');
+});
+
+test('antrean review: make, move, afterAction', () => {
+  const list = [{ s: 'A', r: 'ra' }, { s: 'B', r: 'rb' }, { s: 'C', r: 'rc' }];
+  const q = FLOW.queueMake(list, 'B');
+  assert.strictEqual(q.i, 1);
+  assert.strictEqual(FLOW.queueMake(list, 'ZZ').i, 0);
+  assert.strictEqual(FLOW.queueMake(list).i, 0);
+  assert.strictEqual(FLOW.queueMove(q, 1).i, 2);
+  assert.strictEqual(FLOW.queueMove(q, -1).i, 0);
+  assert.strictEqual(FLOW.queueMove(FLOW.queueMove(q, 1), 1), null);   // lewat ujung
+  assert.strictEqual(FLOW.queueMove(FLOW.queueMake(list), -1), null);
+  // selesai memproses B: B hilang, C menempati indeks yang sama
+  const a1 = FLOW.queueAfterAction(q, 'B');
+  assert.deepStrictEqual(a1.queue.list.map((x) => x.s), ['A', 'C']);
+  assert.strictEqual(a1.next.s, 'C'); assert.strictEqual(a1.queue.i, 1);
+  // selesai memproses item terakhir: mundur ke yang sebelumnya
+  const a2 = FLOW.queueAfterAction({ list: a1.queue.list, i: 1 }, 'C');
+  assert.strictEqual(a2.next.s, 'A');
+  const a3 = FLOW.queueAfterAction({ list: [{ s: 'A', r: 'ra' }], i: 0 }, 'A');
+  assert.strictEqual(a3.next, null); assert.strictEqual(a3.queue.list.length, 0);
+  assert.deepStrictEqual(FLOW.queueAfterAction(null, 'A'), { queue: null, next: null });
 });
