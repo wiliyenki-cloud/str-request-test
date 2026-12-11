@@ -118,7 +118,8 @@ function supplyRows() {
     var pl = tr.querySelector('.md-plan');
     var plan = pl ? pl.value : _planOrigIso;
     return { seq: Number(tr.dataset.seq), code: code, vendor: info ? info.vendorCode : '', days: info ? info.days : undefined, changed: changed, keep: keep,
-             plan: plan, planChanged: !!plan && plan !== _planOrigIso, minPlan: (info && typeof info.days === 'number') ? FLOW.leadPlanDate(info.days).iso : '' };
+             plan: plan, planChanged: !!plan && plan !== _planOrigIso, minPlan: (info && typeof info.days === 'number') ? FLOW.leadPlanDate(info.days).iso : '',
+             maxPlan: (info && typeof info.days === 'number') ? FLOW.leadPlanMax(info.days).iso : '' };
   });
 }
 
@@ -154,6 +155,7 @@ function onSupplyChange(tr) {
     pl.value = FLOW.leadPlanDate(info.days).iso;
   }
   pl.min = (info && typeof info.days === 'number') ? FLOW.leadPlanDate(info.days).iso : '';
+  pl.max = (info && typeof info.days === 'number') ? FLOW.leadPlanMax(info.days).iso : '';
   updatePlanPreview();
 }
 
@@ -178,7 +180,8 @@ function dcCodesOf(items) {
 
 // Sel stok: Toko, RDC, SPLT, lalu satu sel per kode DC; jumlahnya selalu 3 + dcCodes.length.
 function stockCells(sum, dcCodes) {
-  var cells = ['<td class="num">' + rpaCell(sum && sum.store) + '</td>',
+  var st = FLOW.stockStatus(sum);
+  var cells = ['<td class="num' + (st.storeZero ? ' stok-zero' : '') + '">' + rpaCell(sum && sum.store) + '</td>',
                '<td class="num">' + rpaCell(sum && sum.rdc) + '</td>',
                '<td class="num">' + rpaCell(sum && sum.splt) + '</td>'];
   dcCodes.forEach(function(code) {
@@ -221,7 +224,7 @@ function renderItems(items) {
     var apv = it.approvalQty !== '' ? it.approvalQty : it.requestQty;
     var sum = FLOW.rpaSummary(it.rpa);
     var toggle = sum && sum.extras.length ? ' <button type="button" class="rpa-toggle" title="Detail RPA">&#9656;</button>' : '';
-    return '<tr data-seq="' + escHtml(it.seq) + '">' +
+    return '<tr data-seq="' + escHtml(it.seq) + '"' + (FLOW.stockStatus(sum).allZero ? ' class="row-nostock"' : '') + '>' +
       '<td>' + escHtml(it.seq) + toggle + '</td><td>' + escHtml(it.article) + '</td><td>' + escHtml(it.description) + koliTag(it.koli) + '</td>' +
       '<td class="reason-cell">' + escHtml(it.reason) + '</td>' +
       stockCells(sum, dcCodes) + '<td class="num">' + rpaCell(sum && sum.avg3) + '</td>' +
@@ -247,7 +250,7 @@ function renderItems(items) {
   // Batas awal tanggal per item mengikuti SLA DC saat ini
   document.querySelectorAll('#items-table tbody tr[data-seq]').forEach(function(tr) {
     var pl = tr.querySelector('.md-plan'), info = siteInfo(_supplyOriginal);
-    if (pl && info && typeof info.days === 'number') pl.min = FLOW.leadPlanDate(info.days).iso;
+    if (pl && info && typeof info.days === 'number') { pl.min = FLOW.leadPlanDate(info.days).iso; pl.max = FLOW.leadPlanMax(info.days).iso; }
   });
   document.querySelectorAll('#items-table button.rpa-toggle').forEach(function(btn) {
     btn.addEventListener('click', function() {
@@ -258,6 +261,7 @@ function renderItems(items) {
     });
   });
   document.getElementById('expand-bar').style.display = document.querySelectorAll('#items-table button.rpa-toggle').length ? '' : 'none';
+  setAllRpaRows(true);   // detail RPA terbuka sejak awal; tombol "Tutup semua detail" untuk meringkas
 }
 
 // Buka / tutup semua baris detail RPA sekaligus (tombol ▸ per baris tetap bekerja sendiri-sendiri).
@@ -365,8 +369,12 @@ document.getElementById('btn-send').addEventListener('click', function() {
   var decisions = collectDecisions();
   var v = FLOW.validateMdDecisions(_items, decisions);
   if (!v.ok) { showToast(v.error, '#c62828'); return; }
-  var bad = supplyRows().filter(function(r) { return r.keep && r.changed && r.minPlan && (!r.plan || r.plan < r.minPlan); })[0];
-  if (bad) { showToast('Item ' + bad.seq + ': Plan Receive minimal ' + bad.minPlan + ' (SLA ' + bad.code + ').', '#c62828'); return; }
+  var badRows = supplyRows().filter(function(r) { return r.keep && (r.changed || r.planChanged) && r.minPlan && (!r.plan || r.plan < r.minPlan || r.plan > r.maxPlan); });
+  if (badRows.length) {
+    var bad = badRows[0];
+    showToast('Item ' + bad.seq + ': Plan Receive harus antara ' + bad.minPlan + ' dan ' + bad.maxPlan + ' (SLA ' + bad.code + ' + maks 1 bulan).', '#c62828');
+    return;
+  }
   setActing(true);
   getUserInfo().then(function(user) {
     var fields = {

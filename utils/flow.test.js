@@ -552,6 +552,24 @@ test('supplyChange membawa days; leadPlanDate = hari ini + lead time', () => {
   assert.strictEqual(FLOW.leadPlanDate(30, new Date(2026, 10, 16)).iso, '2026-12-16');
 });
 
+test('leadPlanMax = tanggal terawal + 1 bulan kalender (dipotong ke akhir bulan)', () => {
+  assert.strictEqual(FLOW.leadPlanMax(5, new Date(2026, 10, 16)).iso, '2026-12-21');
+  assert.strictEqual(FLOW.leadPlanMax(3, new Date(2027, 0, 25)).iso, '2027-02-28');   // terawal 28 Jan -> 28 Feb
+  assert.strictEqual(FLOW.leadPlanMax(3, new Date(2026, 11, 28)).iso, '2027-01-31');  // terawal 31 Des -> 31 Jan
+  assert.strictEqual(FLOW.leadPlanMax(3, new Date(2028, 0, 28)).iso, '2028-02-29');   // kabisat
+  assert.strictEqual(FLOW.leadPlanMax(5, new Date(2026, 10, 16)).ms, Date.parse('2026-12-21'));
+});
+
+test('stockStatus: toko 0, semua stok 0, tanpa data tidak dianggap kosong', () => {
+  const s = (store, rdc, splt, dcs) => FLOW.rpaSummary({ stok: { store, rdc, splt, dc: dcs || {} }, pipe: {} });
+  assert.deepStrictEqual(FLOW.stockStatus(s(0, 5, 2, { H001: 10 })), { storeZero: true, allZero: false });
+  assert.deepStrictEqual(FLOW.stockStatus(s(0, 0, 0, { H001: 0, H014: 0 })), { storeZero: true, allZero: true });
+  assert.deepStrictEqual(FLOW.stockStatus(s(3, 0, 0, { H001: 0 })), { storeZero: false, allZero: false });
+  assert.deepStrictEqual(FLOW.stockStatus(s(null, null, null, {})), { storeZero: false, allZero: false });
+  assert.deepStrictEqual(FLOW.stockStatus(s('', 0, 0, {})), { storeZero: false, allZero: true });
+  assert.deepStrictEqual(FLOW.stockStatus(null), { storeZero: false, allZero: false });
+});
+
 test('farthestLead: SLA terjauh, abaikan days non-angka', () => {
   assert.strictEqual(FLOW.farthestLead([{ code: 'A', days: 2 }, { code: 'B', days: 7 }, { code: 'C', days: 7 }, { code: 'D' }]).code, 'B');
   assert.strictEqual(FLOW.farthestLead([{ code: 'A' }]), null);

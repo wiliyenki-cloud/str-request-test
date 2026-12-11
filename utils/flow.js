@@ -426,8 +426,31 @@ var FLOW = (function () {
     return { iso: iso, ms: Date.parse(iso), display: ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear() };
   }
 
+  // Batas terjauh Plan Receive Date = tanggal terawal (hari ini + lead time) + 1 bulan kalender; sama dengan pureMaxPlanDate di GAS.
+  // 31 Jan -> akhir Feb (dipotong ke hari terakhir bulan berikutnya).
+  function leadPlanMax(days, now) {
+    var min = leadPlanDate(days, now).iso;
+    var y = +min.slice(0, 4), m = +min.slice(5, 7), d = +min.slice(8, 10);
+    var lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    var t = new Date(Date.UTC(y, m, Math.min(d, lastDay)));
+    var iso = t.getUTCFullYear() + '-' + ('0' + (t.getUTCMonth() + 1)).slice(-2) + '-' + ('0' + t.getUTCDate()).slice(-2);
+    return { iso: iso, ms: Date.parse(iso) };
+  }
+
+  // Status stok dari ringkasan RPA (rpaSummary): storeZero = Stok Toko tepat 0; allZero = ada angka stok dan semuanya 0
+  // (Toko, RDC, SPLT, semua DC). Nilai kosong/tanpa data tidak dianggap 0; tanpa RPA Data keduanya false.
+  function stockStatus(sum) {
+    if (!sum) return { storeZero: false, allZero: false };
+    var vals = [sum.store, sum.rdc, sum.splt].concat((sum.dcs || []).map(function (d) { return d.value; }));
+    var nums = vals.filter(function (v) { return v !== null && v !== undefined && v !== '' && isFinite(Number(v)); }).map(Number);
+    return {
+      storeZero: sum.store !== null && sum.store !== undefined && sum.store !== '' && Number(sum.store) === 0,
+      allZero: nums.length > 0 && nums.every(function (n) { return n === 0; })
+    };
+  }
+
   return {
-    supplyChange: supplyChange, leadPlanDate: leadPlanDate, farthestLead: farthestLead,
+    supplyChange: supplyChange, leadPlanDate: leadPlanDate, leadPlanMax: leadPlanMax, stockStatus: stockStatus, farthestLead: farthestLead,
     salesDisplay: salesDisplay,
     S: S, CSV_COLS: CSV_COLS,
     parseMdReview: parseMdReview, serializeMdReview: serializeMdReview,
