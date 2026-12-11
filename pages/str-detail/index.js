@@ -34,6 +34,8 @@ function statusBadgeClass(status) {
 function renderHeader(h) {
   var rows = [
     ['STR Number',    '<span class="bold">' + escHtml(h.strNumber) + '</span>'],
+    // Tracking Number cuma ada di STR yang dibuat setelah fiturnya aktif — baris disembunyikan bila kosong.
+    ['Tracking Number', h.trackingNumber ? '<span class="bold">' + escHtml(h.trackingNumber) + '</span>' : null],
     ['Status',        '<span class="badge ' + statusBadgeClass(h.status) + '">' + escHtml(h.status) + '</span>'],
     ['Site',          escHtml(h.site) + (h.siteName ? ' — ' + escHtml(h.siteName) : '')],
     ['Type STR',      escHtml(h.typeStr)],
@@ -49,7 +51,7 @@ function renderHeader(h) {
   ];
   document.getElementById('section-header').innerHTML =
     '<div class="section-title">Info STR</div>' +
-    rows.map(function(r) {
+    rows.filter(function(r) { return r[1] !== null; }).map(function(r) {
       return '<div class="info-row"><span class="info-lbl">' + r[0] + '</span><span class="info-val">' + r[1] + '</span></div>';
     }).join('');
 }
@@ -92,6 +94,7 @@ function loadDetail() {
 
     renderHeader({
       strNumber:       fieldText(h.fields['STR Number']),
+      trackingNumber:  fieldText(h.fields['Tracking Number']),
       status:          fieldText(h.fields['Status']),
       site:            fieldText(h.fields['Site']),
       siteName:        fieldText(h.fields['Site Name']),
