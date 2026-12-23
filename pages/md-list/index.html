@@ -21,7 +21,7 @@
     .mass-bar .danger { color: #c62828; border-color: #e0a0a0; }
     #mass-count { font-size: 12px; color: #666; }
     .mass-reject { margin: 0 0 10px; padding: 10px; background: #fff5f5; border: 1px solid #f0c0c0; border-radius: 8px; }
-    .mass-reject textarea { width: 100%; box-sizing: border-box; min-height: 56px; border: 1px solid #d0d0d0; border-radius: 6px; padding: 8px; font-size: 13px; }
+    .mass-reject select { width: 100%; box-sizing: border-box; border: 1px solid #d0d0d0; border-radius: 6px; padding: 8px; font-size: 13px; background: #fff; }
     .mass-reject .row { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
     .mass-reject button { border: 1px solid #d0d0d0; background: #fff; border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
     .mass-reject button.danger { background: #c62828; color: #fff; border-color: #c62828; }
@@ -57,7 +57,7 @@
     </div>
     <div class="mass-reject" id="mass-reject-box" style="display:none">
       <div class="section-title">Alasan tolak (berlaku untuk semua STR terpilih) *</div>
-      <textarea id="mass-reject-reason" placeholder="Tuliskan alasan..."></textarea>
+      <select id="mass-reject-reason"></select>
       <div class="row"><button type="button" id="btn-mass-reject-cancel">Batal</button><button type="button" id="btn-mass-reject-ok" class="danger" disabled>Konfirmasi Tolak</button></div>
     </div>
     <div id="screen-loading" class="center-msg"><p>Memuat data...</p></div>
@@ -74,11 +74,11 @@
     <div id="toast" class="toast" style="display:none"></div>
   </div>
   <script src="https://lf1-cdn-tos.bytegoofy.com/goofy/lark/op/h5-js-sdk-1.5.20.js"></script>
-  <script src="../../utils/config.js?v=26"></script>
+  <script src="../../utils/config.js?v=28"></script>
   <script src="../../utils/auth.js?v=21"></script>
-  <script src="../../utils/api.js?v=14"></script>
+  <script src="../../utils/api.js?v=15"></script>
   <script src="../../utils/debug.js?v=4"></script>
-  <script src="../../utils/flow.js?v=33"></script>
-  <script src="index.js?v=7"></script>
+  <script src="../../utils/flow.js?v=36"></script>
+  <script src="index.js?v=9"></script>
 </body>
 </html>

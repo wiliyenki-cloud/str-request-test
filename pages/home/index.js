@@ -14,11 +14,11 @@ function showEl(id) {
 }
 
 // Tile tambahan hanya untuk mode uji (FLOW_V2).
-function extraTabs(user) {
+function extraTabs(user, mdMap) {
   var tabs = [];
   if (!CONFIG.FLOW_V2) return tabs;
   var uid = user && user.openId;
-  if (FLOW.roleOverride() === 'md' || FLOW.mdDepartmentsFor(uid, CONFIG.MD_MAP).length > 0) {
+  if (FLOW.roleOverride() === 'md' || FLOW.mdDepartmentsFor(uid, mdMap).length > 0) {
     tabs.push({ id: 'md-list', label: 'MD Review', desc: 'Review STR per department', icon: '🧾', url: '../md-list/index.html' });
   }
   if (FLOW.roleOverride() === 'ip' || (uid && CONFIG.IP_USER_IDS.indexOf(uid) !== -1)) {
@@ -27,9 +27,9 @@ function extraTabs(user) {
   return tabs;
 }
 
-function renderTabs(user) {
+function renderTabs(user, mdMap) {
   var nav = document.getElementById('tab-nav');
-  var tabs = TABS_ALL.concat(extraTabs(user));
+  var tabs = TABS_ALL.concat(extraTabs(user, mdMap));
   nav.innerHTML = tabs.map(function(t) {
     return '<div class="menu-card" data-url="' + t.url + '">' +
       '<span class="card-icon">' + t.icon + '</span>' +
@@ -121,6 +121,11 @@ function init() {
     renderTabs(user);
     renderDevPanel(user);
     showEl('tabs');
+    // Menu MD Review menyusul setelah mapping MD terbaca; gagal membaca tidak menghalangi menu lain.
+    if (CONFIG.FLOW_V2 && FLOW.roleOverride() !== 'md') {
+      loadMdMap().then(function(mdMap) { renderTabs(user, mdMap); })
+        .catch(function(err) { if (typeof dbg === 'function') dbg('mapping MD gagal: ' + (err.message || err)); });
+    }
   }).catch(function(err) {
     document.getElementById('err-text').textContent = 'Gagal login: ' + (err.message || String(err));
     showEl('error');

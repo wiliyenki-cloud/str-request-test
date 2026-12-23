@@ -24,7 +24,8 @@ const PROD = {
   STR_DETAIL_TABLE_ID: 'tbluAki3HiMe1ppg',
   MASTER_ICO_TABLE_ID: 'tbl53FFpAodzb70G',
   ADJ_HEADER_TABLE_ID: 'tblFGno3ONx4BseJ',
-  ADJ_DETAIL_TABLE_ID: 'tblUShPPgJW3fqBn'
+  ADJ_DETAIL_TABLE_ID: 'tblUShPPgJW3fqBn',
+  DEPT_TABLE_ID: 'tblH112oh1QPLPiZ'
 };
 
 test('default (tanpa env) = produksi persis, flag mati', () => {
@@ -47,7 +48,8 @@ test('?env=test di home menyalakan flag dan menimpa Base', () => {
       assert.ok(!/FILL_FROM_TASK_0/.test(CONFIG[k]), k + ' belum diisi');
     });
   assert.ok(CONFIG.IP_USER_IDS.length > 0);
-  assert.ok(Object.keys(CONFIG.MD_MAP).length > 0);
+  assert.strictEqual(CONFIG.DEPT_TABLE_ID, 'tblTk6SnGInDT7tr');
+  assert.strictEqual(CONFIG.MD_MAP, undefined);   // mapping MD dari Base, bukan dari kode
 });
 
 test('halaman non-home mengikuti env yang tersimpan', () => {
@@ -111,4 +113,14 @@ test('LIST_CACHE_TTL: detik cache daftar bersama, angka positif', () => {
   const { CONFIG } = load('/pages/home/index.html', '');
   assert.strictEqual(typeof CONFIG.LIST_CACHE_TTL, 'number');
   assert.ok(CONFIG.LIST_CACHE_TTL > 0);
+});
+
+test('MD_REJECT_REASONS: 11 alasan dari MD, tanpa duplikat, berlaku di produksi maupun uji', () => {
+  const FLOW = require('./flow.js');
+  ['', '?env=test'].forEach((q) => {
+    const list = load('/str-request/lark-mini-app/pages/home/index.html', q).CONFIG.MD_REJECT_REASONS;
+    assert.strictEqual(list.length, 11);
+    assert.strictEqual(new Set(list.map((x) => x.toLowerCase())).size, 11);
+    list.forEach((r, i) => assert.strictEqual(FLOW.validateMdRejectReasons([{ seq: i + 1, d: 'reject', r }], list).ok, true));
+  });
 });

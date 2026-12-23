@@ -179,7 +179,7 @@ function runMass(kind, reason) {
 // Satu pencarian per department yang dipilih (status dan department difilter di server), paling banyak 2 paralel.
 function fetchList() {
   show('screen-loading');
-  // Peran MD dari panel DBG melihat SEMUA department (data uji tidak terbatas pada tiga department di MD_MAP).
+  // Peran MD dari panel DBG melihat SEMUA department (tidak terbatas pada department di tabel mapping).
   var target = _allDepts ? [null] : (_deptSel ? [_deptSel] : _depts);
   var tasks = target.map(function(d) {
     return function() {
@@ -206,16 +206,18 @@ function load() {
   show('screen-loading');
   getUserInfo().then(function(user) {
     var asMd = FLOW.roleOverride() === 'md';   // mode uji: semua department
-    var depts = asMd ? Object.keys(CONFIG.MD_MAP) : FLOW.mdDepartmentsFor(user.openId, CONFIG.MD_MAP);
-    if (depts.length === 0 && !asMd) {
-      document.getElementById('empty-text').textContent = 'Anda tidak terdaftar sebagai MD.';
-      show('screen-empty');
-      return null;
-    }
-    _allDepts = asMd;
-    _depts = asMd ? [] : depts;   // peran DBG: tanpa pilihan department (semua ditarik)
-    fillDeptSelect();
-    return fetchList();
+    return (asMd ? Promise.resolve({}) : loadMdMap()).then(function(mdMap) {
+      var depts = FLOW.mdDepartmentsFor(user.openId, mdMap);
+      if (depts.length === 0 && !asMd) {
+        document.getElementById('empty-text').textContent = 'Anda tidak terdaftar sebagai MD.';
+        show('screen-empty');
+        return null;
+      }
+      _allDepts = asMd;
+      _depts = asMd ? [] : depts;   // peran DBG: tanpa pilihan department (semua ditarik)
+      fillDeptSelect();
+      return fetchList();
+    });
   }).catch(showError);
 }
 
@@ -238,7 +240,8 @@ document.getElementById('btn-mass-reject-cancel').addEventListener('click', func
   document.getElementById('mass-reject-box').style.display = 'none';
   document.getElementById('mass-reject-reason').value = '';
 });
-document.getElementById('mass-reject-reason').addEventListener('input', function() {
+document.getElementById('mass-reject-reason').innerHTML = '<option value="">-- Pilih alasan tolak --</option>' + (CONFIG.MD_REJECT_REASONS || []).map(function(r) { return '<option value="' + r.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '">' + r.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</option>'; }).join('');
+document.getElementById('mass-reject-reason').addEventListener('change', function() {
   document.getElementById('btn-mass-reject-ok').disabled = !this.value.trim();
 });
 document.getElementById('btn-mass-reject-ok').addEventListener('click', function() {

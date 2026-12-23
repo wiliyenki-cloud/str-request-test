@@ -703,3 +703,26 @@ test('antrean review: make, move, afterAction', () => {
   assert.strictEqual(a3.next, null); assert.strictEqual(a3.queue.list.length, 0);
   assert.deepStrictEqual(FLOW.queueAfterAction(null, 'A'), { queue: null, next: null });
 });
+
+test('validateMdRejectReasons dengan daftar baku: alasan harus persis salah satu isi daftar', () => {
+  const list = ['Stock Availability - Stock Habis', 'Other - Merchandising Decision'];
+  assert.strictEqual(FLOW.validateMdRejectReasons([{ seq: 1, d: 'reject', r: 'stock availability - stock habis' }], list).ok, true);
+  const bad = FLOW.validateMdRejectReasons([{ seq: 2, d: 'reject', r: 'Stok DC kosong' }], list);
+  assert.strictEqual(bad.ok, false);
+  assert.match(bad.error, /item 2.*daftar/);
+  // item bukan tolak tidak diperiksa; tanpa daftar = perilaku lama (isian bebas)
+  assert.strictEqual(FLOW.validateMdRejectReasons([{ seq: 1, d: 'ok', r: 'apa saja' }], list).ok, true);
+  assert.strictEqual(FLOW.validateMdRejectReasons([{ seq: 1, d: 'reject', r: 'bebas' }], []).ok, true);
+});
+
+test('mdMapFromRecords: kolom MD (Person) tabel Department menjadi peta department -> open_id', () => {
+  const map = FLOW.mdMapFromRecords([
+    { fields: { 'Dept Name': [{ text: 'Bedroom', type: 'text' }], 'MD': [{ id: 'ou_a', name: 'A' }, { id: 'ou_b' }] } },
+    { fields: { 'Dept Name': 'Kitchen ', 'MD': [{ id: 'ou_a' }] } },
+    { fields: { 'Dept Name': 'Dining' } },                  // belum ada MD
+    { fields: { 'MD': [{ id: 'ou_c' }] } }                  // tanpa nama
+  ]);
+  assert.deepStrictEqual(map, { Bedroom: ['ou_a', 'ou_b'], Kitchen: ['ou_a'] });
+  assert.deepStrictEqual(FLOW.mdDepartmentsFor('ou_a', map), ['Bedroom', 'Kitchen']);
+  assert.deepStrictEqual(FLOW.mdMapFromRecords(undefined), {});
+});

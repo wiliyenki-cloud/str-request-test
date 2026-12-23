@@ -56,7 +56,7 @@ function showToast(msg, color) {
 function setActing(val) {
   _acting = val;
   document.getElementById('btn-send').disabled = val;
-  Array.prototype.forEach.call(document.querySelectorAll('#items-table select.md-sup, #items-table input.md-plan, #items-table input.md-qty, #items-table input.md-rej'), function(s) { s.disabled = val; });
+  Array.prototype.forEach.call(document.querySelectorAll('#items-table select.md-sup, #items-table input.md-plan, #items-table input.md-qty, #items-table select.md-rej'), function(s) { s.disabled = val; });
   document.getElementById('btn-start-reject').disabled = val;
   Array.prototype.forEach.call(document.querySelectorAll('#bulk-actions button'), function(b) { b.disabled = val; });
   document.getElementById('btn-send').textContent = val ? 'Menyimpan...' : 'Kirim ke IP';
@@ -269,11 +269,16 @@ function deadCell(sd) {
   return '<td>' + (sd.dead ? '<span class="pill-dead">Deadstock</span>' : escHtml(sd.deadLabel)) + '</td>';
 }
 
-// Baris alasan tolak (tersembunyi; muncul bila Qty MD = 0). Daftar saran dari CONFIG.MD_REJECT_REASONS (isian bebas tetap boleh).
+// Opsi dropdown alasan tolak dari CONFIG.MD_REJECT_REASONS (daftar tertutup, ditetapkan MD).
+function rejOptionsHtml() {
+  return '<option value="">-- Pilih alasan tolak --</option>' + (CONFIG.MD_REJECT_REASONS || []).map(function(r) { return '<option value="' + escHtml(r) + '">' + escHtml(r) + '</option>'; }).join('');
+}
+
+// Baris alasan tolak (tersembunyi; muncul bila Qty MD = 0).
 function rejRow(seq, colspan) {
   return '<tr class="rej-row" data-rej="' + escHtml(seq) + '" style="display:none"><td colspan="' + colspan + '">' +
     '<label class="rej-lbl">Alasan tolak item ' + escHtml(seq) + ' *</label>' +
-    '<input type="text" class="md-rej" maxlength="200" list="md-rej-list" placeholder="Pilih / tulis alasan tolak"></td></tr>';
+    '<select class="md-rej">' + rejOptionsHtml() + '</select></td></tr>';
 }
 
 function renderItems(items) {
@@ -308,8 +313,6 @@ function renderItems(items) {
       updatePlanPreview();
     });
   });
-  var dl = document.getElementById('md-rej-list');
-  dl.innerHTML = (CONFIG.MD_REJECT_REASONS || []).map(function(r) { return '<option value="' + escHtml(r) + '">'; }).join('');
   document.querySelectorAll('#items-table select.md-sup').forEach(function(sel) { sel.addEventListener('change', function() { onSupplyChange(sel.closest('tr')); }); });
   document.querySelectorAll('#items-table input.md-plan').forEach(function(inp) { inp.addEventListener('change', updatePlanPreview); });
   // Batas awal tanggal per item mengikuti SLA DC saat ini
@@ -439,7 +442,7 @@ document.getElementById('btn-send').addEventListener('click', function() {
   var decisions = collectDecisions();
   var v = FLOW.validateMdDecisions(_items, decisions);
   if (!v.ok) { showToast(v.error, '#c62828'); return; }
-  var rr = FLOW.validateMdRejectReasons(decisions);
+  var rr = FLOW.validateMdRejectReasons(decisions, CONFIG.MD_REJECT_REASONS);
   if (!rr.ok) { showToast(rr.error, '#c62828'); return; }
   var badRows = supplyRows().filter(function(r) { return r.keep && (r.changed || r.planChanged) && r.minPlan && (!r.plan || r.plan < r.minPlan || r.plan > r.maxPlan); });
   if (badRows.length) {
@@ -493,11 +496,13 @@ document.getElementById('btn-start-reject').addEventListener('click', function()
 document.getElementById('btn-cancel-reject').addEventListener('click', function() {
   document.getElementById('section-reject').style.display = 'none';
   document.getElementById('reject-reason').value = '';
+  document.getElementById('btn-confirm-reject').disabled = true;
   document.getElementById('footer-reject').style.display = 'none';
   document.getElementById('footer-main').style.display = '';
 });
 
-document.getElementById('reject-reason').addEventListener('input', function() {
+document.getElementById('reject-reason').innerHTML = rejOptionsHtml();
+document.getElementById('reject-reason').addEventListener('change', function() {
   document.getElementById('btn-confirm-reject').disabled = !this.value.trim();
 });
 

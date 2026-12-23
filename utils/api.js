@@ -182,6 +182,11 @@ function larkCreate(appToken, tableId, fields) {
   }).then(function(d) { return d.record || d; });
 }
 
+// Mapping MD per department dari tabel Department di Base STR (dipakai home dan daftar MD; FLOW dari flow.js).
+function loadMdMap() {
+  return larkSearch(CONFIG.STR_BASE_APP_TOKEN, CONFIG.DEPT_TABLE_ID, null, CONFIG.MD_OPTS).then(FLOW.mdMapFromRecords);
+}
+
 // larkBatchUpdate — ubah banyak record dalam satu panggilan GAS.
 // records: [{ record_id, fields }]. Dipotong 40 record per panggilan supaya URL GET tetap pendek.
 // Bila CONFIG.GAS_BATCH mati (GAS lama), jatuh ke larkUpdate satu per satu seperti sebelumnya.

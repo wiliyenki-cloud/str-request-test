@@ -55,6 +55,8 @@ CONFIG.MASTER_SITE_OPTS = {
   fieldNames: [CONFIG.MASTER_SITE_FIELD, CONFIG.MASTER_SM_USER_FIELD],
   cacheTtl:   600
 };
+// Mapping MD: kolom 'MD' (Person, multi) di tabel Department. Cache pendek supaya ganti MD cepat berlaku.
+CONFIG.MD_OPTS = { fieldNames: ['Dept Name', 'MD'], cacheTtl: 300 };
 CONFIG.MASTER_ICO_OPTS = {
   fieldNames: ['Site', 'ICO'],
   cacheTtl:   600
@@ -76,8 +78,20 @@ CONFIG.LIST_CACHE_TTL = 20;
 CONFIG.FLOW_V2 = false;
 // Field 'Koli' di STR Detail hanya ada di Base uji; di produksi tidak boleh diminta.
 CONFIG.KOLI_FIELD = false;
-// Saran alasan tolak MD per item (dropdown isian di review MD; isian bebas tetap boleh). Diisi MD; kosong = tanpa saran.
-CONFIG.MD_REJECT_REASONS = [];
+// Daftar alasan tolak MD (dropdown tertutup di review MD per item, tolak STR, dan tolak massal). Ditetapkan MD (konfirmasi MD, Des 2026).
+CONFIG.MD_REJECT_REASONS = [
+  'Stock Availability - Stock Habis',
+  'Stock Availability - Stock tidak Cukup',
+  'Stock Allocation - Over Stock di Store',
+  'Stock Allocation - Tidak Sesuai Koli',
+  'Sales Performance - Slow Moving',
+  'Sales Performance - Deadstock',
+  'Assortment - Tidak Sesuai Market/Grade',
+  'Product Status - Discontinued',
+  'Display - Tidak Ada SQM',
+  'Request - Pengajuan Terduplikasi',
+  'Other - Merchandising Decision'
+];
 // Salin alasan tolak per item ke field teks `MD Reject Reason` di STR Detail. Nyalakan hanya setelah field itu ada di Base.
 CONFIG.MD_REJECT_REASON_FIELD = false;
 // Field 'Tracking Number' di STR Header (kolom 'Req Tracking Number' pada CSV ZPUPLOADPR). Nyalakan hanya setelah field itu ada di Base.
@@ -96,6 +110,7 @@ CONFIG.TEST = {
   STR_BASE_APP_TOKEN:  'HhCmbYqmjaYe5qsKTzdlYUasgyc',
   STR_HEADER_TABLE_ID: 'tbl2DtVsgkBGbwM7',
   STR_DETAIL_TABLE_ID: 'tblEqH8IRqBF3aZC',
+  DEPT_TABLE_ID:       'tblTk6SnGInDT7tr',
   MASTER_ICO_TABLE_ID: 'tblCowTNNfIoWFoX',
   ADJ_HEADER_TABLE_ID: 'tblOTKd6VUej2MNw',
   ADJ_DETAIL_TABLE_ID: 'tblpsx6GQgDP32Gg'
@@ -130,9 +145,9 @@ CONFIG.TEST = {
   CONFIG.ADJ_DETAIL_TABLE_ID = T.ADJ_DETAIL_TABLE_ID;
   CONFIG.STATUS_AFTER_APPROVE = 'Approved - Waiting RPA';
 
-  // Peran MD dan IP (sementara berupa daftar open_id, seperti ICO_USER_IDS).
-  // Akun developer dipakai untuk semua peran supaya satu orang bisa menguji seluruh alur.
-  CONFIG.MD_MAP = { 'Sofa & Chair': [DEV], 'Bedroom': [DEV], 'Kitchen': [DEV] };
+  // Mapping MD per department dibaca dari kolom 'MD' (Person) di tabel Department, bukan ditulis di kode.
+  CONFIG.DEPT_TABLE_ID       = T.DEPT_TABLE_ID;
+  // Peran IP sementara berupa daftar open_id, seperti ICO_USER_IDS. Akun developer supaya seluruh alur bisa diuji.
   CONFIG.IP_USER_IDS = [DEV];
   CONFIG.MANAGER_SITE_OVERRIDE[DEV] = ['J999', 'J347', 'J752', 'J218', 'J383', 'J353', 'J399', 'J474', 'J341'];
 })();

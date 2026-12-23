@@ -115,10 +115,15 @@ var FLOW = (function () {
   }
 
   // Item yang ditolak (Qty MD 0) wajib beralasan. decisions: [{seq, d, r}] -> { ok, error }.
-  function validateMdRejectReasons(decisions) {
+  // `allowed` (opsional): daftar alasan baku. Bila diisi, alasan harus persis salah satu isinya (tanpa beda huruf besar/kecil).
+  function validateMdRejectReasons(decisions, allowed) {
+    var list = (allowed || []).map(function (a) { return String(a).trim().toLowerCase(); });
     for (var i = 0; i < decisions.length; i++) {
       var x = decisions[i];
-      if (x.d === 'reject' && !(x.r && String(x.r).trim())) return { ok: false, error: 'Alasan tolak item ' + x.seq + ' wajib diisi (Qty MD 0 = tolak).' };
+      if (x.d !== 'reject') continue;
+      var r = x.r ? String(x.r).trim() : '';
+      if (!r) return { ok: false, error: 'Alasan tolak item ' + x.seq + ' wajib diisi (Qty MD 0 = tolak).' };
+      if (list.length && list.indexOf(r.toLowerCase()) < 0) return { ok: false, error: 'Alasan tolak item ' + x.seq + ' harus dipilih dari daftar.' };
     }
     return { ok: true, error: '' };
   }
@@ -335,6 +340,24 @@ var FLOW = (function () {
     return out;
   }
 
+  // Record tabel Department (kolom 'Dept Name' dan 'MD' bertipe Person) -> { 'Bedroom': ['ou_..', ...] }.
+  // Department tanpa MD tidak dimasukkan.
+  function mdMapFromRecords(records) {
+    var map = {};
+    (records || []).forEach(function (r) {
+      var f = (r && r.fields) || {};
+      var raw = f['Dept Name'];
+      var name = String(Array.isArray(raw) ? raw.map(function (v) { return typeof v === 'string' ? v : (v.text || ''); }).join('') : (raw || '')).trim();
+      var ids = (Array.isArray(f['MD']) ? f['MD'] : []).map(function (u) { return u && (u.id || u.open_id || u.openId); }).filter(Boolean);
+      if (!name || !ids.length) return;
+      ids.forEach(function (id) {
+        if (!map[name]) map[name] = [];
+        if (map[name].indexOf(id) === -1) map[name].push(id);
+      });
+    });
+    return map;
+  }
+
   function mdDepartmentsFor(openId, mdMap) {
     if (!openId || !mdMap) return [];
     return Object.keys(mdMap).filter(function (d) { return (mdMap[d] || []).indexOf(openId) !== -1; });
@@ -518,7 +541,7 @@ var FLOW = (function () {
     S: S, CSV_COLS: CSV_COLS,
     parseMdReview: parseMdReview, serializeMdReview: serializeMdReview,
     finalQty: finalQty, koliCheck: koliCheck, validateApprovalQtys: validateApprovalQtys, validateMdDecisions: validateMdDecisions, statusAfterMd: statusAfterMd, mdDecisionFor: mdDecisionFor, validateMdRejectReasons: validateMdRejectReasons, mdRejectSummary: mdRejectSummary, mdMassFields: mdMassFields, queueMake: queueMake, queueMove: queueMove, queueAfterAction: queueAfterAction,
-    buildCsv: buildCsv, buildCsvMany: buildCsvMany, csvFileName: csvFileName, csvMissingPgr: csvMissingPgr, dummyRpa: dummyRpa, parseRpaData: parseRpaData, rpaDcStock: rpaDcStock, rpaSummary: rpaSummary, mdDepartmentsFor: mdDepartmentsFor, runLimited: runLimited, filterItems: filterItems, siteOptions: siteOptions,
+    buildCsv: buildCsv, buildCsvMany: buildCsvMany, csvFileName: csvFileName, csvMissingPgr: csvMissingPgr, dummyRpa: dummyRpa, parseRpaData: parseRpaData, rpaDcStock: rpaDcStock, rpaSummary: rpaSummary, mdDepartmentsFor: mdDepartmentsFor, mdMapFromRecords: mdMapFromRecords, runLimited: runLimited, filterItems: filterItems, siteOptions: siteOptions,
     scopeSites: scopeSites, scopedFilter: scopedFilter, monthMarkers: monthMarkers, detailFilters: detailFilters, clampRangeStart: clampRangeStart,
     roleOverride: roleOverride
   };

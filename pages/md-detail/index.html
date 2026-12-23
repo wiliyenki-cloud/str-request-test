@@ -9,8 +9,8 @@
   <title>MD Review</title>
   <link rel="stylesheet" href="../ico-detail/index.css?v=2">
   <style>
-    input.md-qty, input.md-rej { font-size: 12px; padding: 4px; border: 1px solid #d0d0d0; border-radius: 4px; }
-    input.md-rej { width: 100%; max-width: 420px; box-sizing: border-box; }
+    input.md-qty, select.md-rej { font-size: 12px; padding: 4px; border: 1px solid #d0d0d0; border-radius: 4px; }
+    select.md-rej { width: 100%; max-width: 420px; box-sizing: border-box; }
     tr.rej-row td { background: #fff5f5; padding: 6px 8px; }
     .rej-lbl { display: block; font-size: 11px; color: #c62828; margin-bottom: 3px; }
     tr.row-reject input.md-qty { border-color: #c62828; background: #ffebee; }
@@ -63,13 +63,12 @@
           <button type="button" id="btn-collapse-all">Tutup semua detail</button>
         </div>
         <div class="table-wrap" id="items-table"></div>
-        <datalist id="md-rej-list"></datalist>
         <div class="note"><b>Qty MD</b> sudah terisi sebesar Apv Qty (= setuju). Ubah angkanya untuk mengubah qty, isi <b>0</b> untuk menolak item (alasan tolak wajib diisi). Kolom stok mengikuti sheet RPA STR (Stok Toko, RDC, SPLT, dan tiap DC), begitu juga Jual 3 bln; bukan isian PS. Tanda ▸ membuka detail pipeline lain. Tanda - berarti hasil RPA belum tersedia.</div>
         <div class="note" id="sales-note" style="display:none">Jual 3 bln berasal dari sheet RPA STR; Deadstock berasal dari DATA MASTER. Kolom Deadstock kosong berarti bukan deadstock, tanda - berarti belum ada data.</div>
       </div>
       <div class="section" id="section-reject" style="display:none">
         <div class="section-title">Alasan Tolak STR *</div>
-        <textarea id="reject-reason" class="reject-input" placeholder="Tuliskan alasan..."></textarea>
+        <select id="reject-reason" class="reject-input" style="min-height:0;height:40px"></select>
       </div>
     </div>
     <div id="toast" class="toast" style="display:none"></div>
@@ -83,11 +82,11 @@
     </div>
   </div>
   <script src="https://lf1-cdn-tos.bytegoofy.com/goofy/lark/op/h5-js-sdk-1.5.20.js"></script>
-  <script src="../../utils/config.js?v=26"></script>
+  <script src="../../utils/config.js?v=27"></script>
   <script src="../../utils/auth.js?v=21"></script>
   <script src="../../utils/api.js?v=14"></script>
   <script src="../../utils/debug.js?v=3"></script>
-  <script src="../../utils/flow.js?v=33"></script>
-  <script src="index.js?v=33"></script>
+  <script src="../../utils/flow.js?v=35"></script>
+  <script src="index.js?v=34"></script>
 </body>
 </html>
